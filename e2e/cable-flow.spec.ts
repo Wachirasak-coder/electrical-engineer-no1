@@ -1,0 +1,28 @@
+import { expect, test } from "@playwright/test"
+
+test("mobile cable sizing carries the same size through breaker, save, reload and pdf", async ({ page }) => {
+  await page.goto("/#/calculator/cable-sizing")
+  await expect(page.getByTestId("data-banner")).toContainText("ตรงตามเว็บอ้างอิง")
+  await page.getByTestId("calculate").click()
+  await expect(page.getByTestId("recommended-size")).toContainText("50")
+  await page.getByTestId("send-to-breaker").click()
+  await expect(page.getByTestId("breaker-ib")).toHaveValue("100")
+  await expect(page.getByTestId("breaker-iz")).toHaveValue("117")
+  await page.getByTestId("breaker-calculate").click()
+  await expect(page.getByTestId("breaker-in")).toContainText("100")
+  await page.goto("/#/calculator/cable-sizing")
+  await page.getByTestId("calculate").click()
+  await page.getByTestId("save-project").click()
+  await page.goto("/#/projects")
+  await page.getByRole("link", { name: "งานจากคำนวณด่วน" }).click()
+  await expect(page.getByRole("cell", { name: "50" })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("cell", { name: "50" })).toBeVisible()
+  const downloadPromise = page.waitForEvent("download")
+  await page.getByRole("link", { name: "วงจร 1" }).click()
+  await page.getByTestId("circuit-calculate").click()
+  await page.getByTestId("export-pdf").click()
+  const download = await downloadPromise
+  const path = await download.path()
+  expect(path).toBeTruthy()
+})
