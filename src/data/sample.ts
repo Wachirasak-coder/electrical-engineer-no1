@@ -281,7 +281,7 @@ export const SAMPLE_DATASET: Dataset = {
   userClaimsVerified: false,
   source: "สร้างในแอปเพื่อสาธิตขั้นตอนคำนวณเท่านั้น",
   licenseNote: "เผยแพร่พร้อมซอร์สของแอปนี้ได้เพราะไม่ใช่ตารางมาตรฐานที่มีลิขสิทธิ์ ห้ามนำไปใช้ออกแบบจริง",
-  dataStatus: "ข้อมูลตัวอย่างที่สร้างขึ้น ไม่ใช่ค่าจากเว็บอ้างอิง",
+  dataStatus: "ข้อมูลตัวอย่างที่สร้างขึ้น ไม่ใช่ค่าจากมาตรฐาน",
   rightsStatus: "ใช้ได้เฉพาะทดสอบอัลกอริทึม",
   fetchedAt: null,
   installationMethods: installationMethods(),
