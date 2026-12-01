@@ -3,9 +3,11 @@ import { datasetLabel, findAmpacity, findGroupFactor, findTempFactor, refOf } fr
 import { designCurrentFromPower, voltageBasis, voltageDropFormula } from "./physics.ts"
 import type { CableSizingInput, CableSizingResult, Check, CheckStatus, Dataset, SizeEvaluation } from "./types.ts"
 import { sizeCableEit } from "./eit2556.ts"
+import { EIT2564_ID, sizeCableEit2564 } from "./eit2564.ts"
 import { dropOnly } from "./voltageDrop.ts"
 
 export function sizeCable(input: CableSizingInput, dataset: Dataset): CableSizingResult {
+  if (dataset.id === EIT2564_ID) return sizeCableEit2564(input, dataset)
   if (dataset.editionCode === "eit-2556") return sizeCableEit(input, dataset)
   const method = dataset.installationMethods.find((item) => item.id === input.methodId) ?? null
   const variant = method?.variants.find((item) => item.id === input.variantId) ?? null

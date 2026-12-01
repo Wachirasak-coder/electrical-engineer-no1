@@ -16,10 +16,10 @@ import type {
   TempFactorRow,
 } from "./types.ts"
 
-export const DATA_STATUS = "ตรงตามเว็บอ้างอิง (ยังไม่ตรวจกับต้นฉบับมาตรฐาน)"
+export const DATA_STATUS = "ชุดตัวเลขเดิม วสท. 2556 (ยังไม่ตรวจกับต้นฉบับมาตรฐาน)"
 export const RIGHTS_STATUS = "รอตรวจสอบ"
 export const REFERENCE_FETCHED_AT = tables.fetchedAt
-export const REFERENCE_SOURCE = "https://elec.xcalcpro.com/"
+export const REFERENCE_SOURCE = "ชุดตัวเลขเดิมของแอป ฉบับ วสท. 2556"
 
 const SIZES = tables.sizesMm2
 
@@ -31,7 +31,7 @@ export function sizeCableEit(input: CableSizingInput, dataset: Dataset): CableSi
       id: "selection",
       title: "การเลือกขนาดสาย",
       status: "missing-data",
-      summary: "ไม่มีตัวคูณฉนวนความร้อนเพิ่มในชุดข้อมูลของเว็บอ้างอิง",
+      summary: "ไม่มีตัวคูณฉนวนความร้อนเพิ่มในชุดข้อมูลเดิม",
       formula: "Iz = It × Ca × Cg",
       substitution: "",
       reason: "ข้อมูลขาด — ไม่ได้สรุปว่าไม่ผ่าน",
@@ -119,7 +119,7 @@ export function sizeCableEit(input: CableSizingInput, dataset: Dataset): CableSi
   return finish(dataset, ib.amps, ib.basis, recommended?.sizeMm2 ?? null, evaluated, checks, factor.soil, factor.medium, comparison)
 }
 
-function finish(
+export function finish(
   dataset: Dataset,
   ib: number | null,
   basis: string,
@@ -146,13 +146,13 @@ function finish(
   }
 }
 
-function passes(row: SizeEvaluation, input: CableSizingInput): boolean {
+export function passes(row: SizeEvaluation, input: CableSizingInput): boolean {
   if (input.checkAmpacity && row.ampacity !== "pass") return false
   if (input.checkVoltageDrop && row.voltageDrop !== "pass") return false
   return input.checkAmpacity || input.checkVoltageDrop
 }
 
-function comparisonOf(evaluated: SizeEvaluation[], recommended: number | null): CableSizingResult["comparison"] {
+export function comparisonOf(evaluated: SizeEvaluation[], recommended: number | null): CableSizingResult["comparison"] {
   if (recommended == null) return []
   const index = evaluated.findIndex((row) => row.sizeMm2 === recommended)
   const rows: CableSizingResult["comparison"] = []
@@ -165,7 +165,7 @@ function comparisonOf(evaluated: SizeEvaluation[], recommended: number | null): 
   return rows
 }
 
-function resolveIb(input: CableSizingInput): { amps: number | null; basis: string; check: CableSizingResult["checks"][number] } {
+export function resolveIb(input: CableSizingInput): { amps: number | null; basis: string; check: CableSizingResult["checks"][number] } {
   const basis = input.phases === 1 ? "แรงดันเฟส L–N" : "แรงดันระหว่างสาย L–L"
   if (input.loadMode !== "current") {
     const power = input.loadMode === "kw" ? input.powerKw : input.powerKva
@@ -329,7 +329,7 @@ function correction(input: CableSizingInput):
     ambientTable: medium === "air" ? "5-43" : "5-44",
     groupingTable: grouped.table,
     medium,
-    soil: medium === "ground" ? "อุณหภูมิอ้างอิงของดินในชุดนี้คือแถบ 26–30 °C ตัวคูณ 1 สำหรับ PVC และ XLPE ตามตารางที่เว็บอ้างอิงใช้" : null,
+    soil: medium === "ground" ? "อุณหภูมิอ้างอิงของดินในชุดนี้คือแถบ 26–30 °C ตัวคูณ 1 สำหรับ PVC และ XLPE ตามตารางในชุดเดิม" : null,
   }
 }
 
@@ -433,7 +433,7 @@ export function tabulatedDrop(
   return { ok: true, volts, pct: (volts / input.voltageV) * 100, r20 }
 }
 
-const NOTE = `${DATA_STATUS} สิทธิ์เผยแพร่ ${RIGHTS_STATUS} แหล่ง ${REFERENCE_SOURCE} วันที่ดึง ${REFERENCE_FETCHED_AT}`
+const NOTE = `${DATA_STATUS} สิทธิ์เผยแพร่ ${RIGHTS_STATUS}`
 
 export function buildReferenceDataset(): Dataset {
   const ampacity: AmpacityRow[] = []
@@ -553,7 +553,7 @@ export function buildReferenceDataset(): Dataset {
       maxDeviceA: row.maxOcpdA,
       maxLoadA: row.maxLoadA,
       minServiceMm2: 0,
-      conditions: `${NOTE} ตาราง 3-4 ตามที่เว็บอ้างอิงแสดง หน่วย A ไม่มีขนาดสายทองแดงขั้นต่ำในแถว กฟน.`,
+      conditions: `${NOTE} ตาราง 3-4 ตามชุดเดิม หน่วย A ไม่มีขนาดสายทองแดงขั้นต่ำในแถว กฟน.`,
     })),
     ...tables.peaMeters.map((row, index) => ({
       id: `pea-${index}-${row.meter}`,
@@ -581,7 +581,7 @@ export function buildReferenceDataset(): Dataset {
       role: "electrode" as const,
       upTo: row.maxServiceMm2 ?? 1e9,
       cuMm2: row.gecMm2,
-      conditions: row.maxServiceMm2 == null ? `${NOTE} แถวสุดท้ายไม่มีเพดานในสคริปต์เว็บ (นิพจน์ 1/0) จึงครอบคลุมขนาดที่ใหญ่กว่า 500 mm²` : `${NOTE} ตารางสายต่อหลักดิน`,
+      conditions: row.maxServiceMm2 == null ? `${NOTE} แถวสุดท้ายไม่มีเพดานในชุดเดิม (นิพจน์ 1/0) จึงครอบคลุมขนาดที่ใหญ่กว่า 500 mm²` : `${NOTE} ตารางสายต่อหลักดิน`,
     })),
   ]
   const motorProtection: MotorProtectionRow[] = tables.motorProtection.flatMap((row) =>
@@ -598,32 +598,32 @@ export function buildReferenceDataset(): Dataset {
   )
   return {
     id: "eit-2556-reference",
-    name: "ชุด วสท. 2556 จากเว็บอ้างอิง",
+    name: "ชุดเดิม วสท. 2556 (ไม่ใช่ค่าเริ่มต้น)",
     edition: "2556",
     editionCode: "eit-2556",
     kind: "reference",
     userClaimsVerified: false,
-    source: `${REFERENCE_SOURCE} ดึงเมื่อ ${REFERENCE_FETCHED_AT}`,
+    source: REFERENCE_SOURCE,
     licenseNote: RIGHTS_STATUS,
     dataStatus: DATA_STATUS,
     rightsStatus: RIGHTS_STATUS,
     fetchedAt: REFERENCE_FETCHED_AT,
     installationMethods: [
-      { id: "g1", group: 1, name: "ท่อในผนังที่มีฉนวนความร้อน", summary: "กลุ่ม 1 ของชุดข้อมูลอ้างอิง", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
-      { id: "g2", group: 2, name: "ท่อบนหรือในผนังก่อ", summary: "กลุ่ม 2 ของชุดข้อมูลอ้างอิง", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
-      { id: "g3", group: 3, name: "เกาะผนังหรือเพดาน", summary: "กลุ่ม 3 ของชุดข้อมูลอ้างอิง", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
-      { id: "g4", group: 4, name: "แกนเดี่ยวบนลูกถ้วย", summary: "กลุ่ม 4 ของชุดข้อมูลอ้างอิง", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
-      { id: "g5", group: 5, name: "ท่อฝังดิน", summary: "กลุ่ม 5 ของชุดข้อมูลอ้างอิง", medium: "ground", referenceTempC: 30, soilNote: "แถบอุณหภูมิดินอ้างอิง 26–30 °C", variants: [] },
-      { id: "g6", group: 6, name: "ฝังดินโดยตรง", summary: "กลุ่ม 6 ของชุดข้อมูลอ้างอิง", medium: "ground", referenceTempC: 30, soilNote: "แถบอุณหภูมิดินอ้างอิง 26–30 °C", variants: [] },
-      { id: "g7", group: 7, name: "รางสายหรือบันไดเคเบิล", summary: "กลุ่ม 7 ของชุดข้อมูลอ้างอิง ต้องเลือกรูปแบบราง", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
+      { id: "g1", group: 1, name: "ท่อในผนังที่มีฉนวนความร้อน", summary: "กลุ่ม 1 ของชุดเดิม วสท. 2556", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
+      { id: "g2", group: 2, name: "ท่อบนหรือในผนังก่อ", summary: "กลุ่ม 2 ของชุดเดิม วสท. 2556", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
+      { id: "g3", group: 3, name: "เกาะผนังหรือเพดาน", summary: "กลุ่ม 3 ของชุดเดิม วสท. 2556", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
+      { id: "g4", group: 4, name: "แกนเดี่ยวบนลูกถ้วย", summary: "กลุ่ม 4 ของชุดเดิม วสท. 2556", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
+      { id: "g5", group: 5, name: "ท่อฝังดิน", summary: "กลุ่ม 5 ของชุดเดิม วสท. 2556", medium: "ground", referenceTempC: 30, soilNote: "แถบอุณหภูมิดินอ้างอิง 26–30 °C", variants: [] },
+      { id: "g6", group: 6, name: "ฝังดินโดยตรง", summary: "กลุ่ม 6 ของชุดเดิม วสท. 2556", medium: "ground", referenceTempC: 30, soilNote: "แถบอุณหภูมิดินอ้างอิง 26–30 °C", variants: [] },
+      { id: "g7", group: 7, name: "รางสายหรือบันไดเคเบิล", summary: "กลุ่ม 7 ของชุดเดิม วสท. 2556 ต้องเลือกรูปแบบราง", medium: "air", referenceTempC: 40, soilNote: null, variants: [] },
     ],
     sizeSeriesMm2: [...SIZES],
     cableTypes: [
-      { id: "pvc-single", tableId: "5-20", name: "ทองแดงแกนเดี่ยว ฉนวน PVC", insulation: "PVC", cores: "single", conductor: "Cu", typicalUse: "ใช้กับตารางพิกัดกลุ่ม 1–2 และกลุ่มอื่นที่ชุดข้อมูลมีคอลัมน์แกนเดี่ยว", standardMention: "เว็บอ้างอิงระบุฉนวน PVC 70 °C", conditions: NOTE },
-      { id: "pvc-multi", tableId: "5-20", name: "ทองแดงหลายแกน ฉนวน PVC", insulation: "PVC", cores: "multi", conductor: "Cu", typicalUse: "ใช้กับคอลัมน์หลายแกนในชุดข้อมูล", standardMention: "เว็บอ้างอิงระบุฉนวน PVC 70 °C", conditions: NOTE },
-      { id: "xlpe-single", tableId: "5-27", name: "ทองแดงแกนเดี่ยว ฉนวน XLPE", insulation: "XLPE", cores: "single", conductor: "Cu", typicalUse: "ใช้กับตาราง XLPE ของกลุ่มเดียวกัน", standardMention: "เว็บอ้างอิงระบุฉนวน XLPE 90 °C", conditions: NOTE },
-      { id: "xlpe-multi", tableId: "5-27", name: "ทองแดงหลายแกน ฉนวน XLPE", insulation: "XLPE", cores: "multi", conductor: "Cu", typicalUse: "ใช้กับคอลัมน์หลายแกน XLPE", standardMention: "เว็บอ้างอิงระบุฉนวน XLPE 90 °C", conditions: NOTE },
-      { id: "pvc-flat", tableId: "5-21", name: "สายแบนสองแกน ฉนวน PVC", insulation: "PVC", cores: "multi", conductor: "Cu", typicalUse: "มีพิกัดเฉพาะกลุ่มเกาะผนังในชุดข้อมูล", standardMention: "เว็บอ้างอิงผูกสายแบนกับตาราง 5-21", conditions: NOTE },
+      { id: "pvc-single", tableId: "5-20", name: "ทองแดงแกนเดี่ยว ฉนวน PVC", insulation: "PVC", cores: "single", conductor: "Cu", typicalUse: "ใช้กับตารางพิกัดกลุ่ม 1–2 และกลุ่มอื่นที่ชุดข้อมูลมีคอลัมน์แกนเดี่ยว", standardMention: "ชุดเดิมระบุฉนวน PVC 70 °C", conditions: NOTE },
+      { id: "pvc-multi", tableId: "5-20", name: "ทองแดงหลายแกน ฉนวน PVC", insulation: "PVC", cores: "multi", conductor: "Cu", typicalUse: "ใช้กับคอลัมน์หลายแกนในชุดข้อมูล", standardMention: "ชุดเดิมระบุฉนวน PVC 70 °C", conditions: NOTE },
+      { id: "xlpe-single", tableId: "5-27", name: "ทองแดงแกนเดี่ยว ฉนวน XLPE", insulation: "XLPE", cores: "single", conductor: "Cu", typicalUse: "ใช้กับตาราง XLPE ของกลุ่มเดียวกัน", standardMention: "ชุดเดิมระบุฉนวน XLPE 90 °C", conditions: NOTE },
+      { id: "xlpe-multi", tableId: "5-27", name: "ทองแดงหลายแกน ฉนวน XLPE", insulation: "XLPE", cores: "multi", conductor: "Cu", typicalUse: "ใช้กับคอลัมน์หลายแกน XLPE", standardMention: "ชุดเดิมระบุฉนวน XLPE 90 °C", conditions: NOTE },
+      { id: "pvc-flat", tableId: "5-21", name: "สายแบนสองแกน ฉนวน PVC", insulation: "PVC", cores: "multi", conductor: "Cu", typicalUse: "มีพิกัดเฉพาะกลุ่มเกาะผนังในชุดข้อมูล", standardMention: "ชุดเดิมผูกสายแบนกับตาราง 5-21", conditions: NOTE },
     ],
     ampacity,
     temperatureFactors,

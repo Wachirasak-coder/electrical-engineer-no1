@@ -150,7 +150,7 @@ export function sizeBreaker(input: BreakerCalcInput, dataset: Dataset): BreakerR
         reference: null,
       })
     } else {
-    const serviceFloor = dataset.editionCode === "eit-2556" && input.role === "service" ? 10 : 0
+    const serviceFloor = (dataset.editionCode === "eit-2556" || dataset.editionCode === "eit-2564") && input.role === "service" ? 10 : 0
     const requiredKa = Math.max(input.iscKa, serviceFloor)
     const voltageOk = device.voltageV + 1e-9 >= input.voltageV
     const currentOk = requiredKa <= deviceIcu + 1e-9
@@ -158,7 +158,7 @@ export function sizeBreaker(input: BreakerCalcInput, dataset: Dataset): BreakerR
       id: "breaking",
       title: "พิกัดตัดกระแส",
       status: voltageOk && currentOk ? "pass" : "fail",
-      summary: `${fmt(deviceIcu, 2)} kA เทียบกับ Isc ${fmt(input.iscKa, 2)} kA${serviceFloor ? " และขั้นต่ำ 10 kA ของสายประธานตามเว็บอ้างอิง" : ""} ที่แรงดันระบบ ${fmt(input.voltageV, 0)} V`,
+      summary: `${fmt(deviceIcu, 2)} kA เทียบกับ Isc ${fmt(input.iscKa, 2)} kA${serviceFloor ? (dataset.editionCode === "eit-2564" ? " และขั้นต่ำ 10 kA ตามข้อ 3.5.2.3 วสท. 2564" : " และขั้นต่ำ 10 kA ของสายประธานตามชุดข้อมูลเดิม") : ""} ที่แรงดันระบบ ${fmt(input.voltageV, 0)} V`,
       formula: "Isc ≤ พิกัดตัดกระแส และแรงดันพิกัดอุปกรณ์ไม่ต่ำกว่าแรงดันระบบ",
       substitution: `${fmt(requiredKa, 2)} kA ≤ ${fmt(deviceIcu, 2)} kA, ${fmt(input.voltageV, 0)} V ≤ ${fmt(device.voltageV, 0)} V`,
       reason: !voltageOk
@@ -252,15 +252,15 @@ export function sizeBreaker(input: BreakerCalcInput, dataset: Dataset): BreakerR
       })
     } else {
       const deviceOk = device != null && device.inAmps <= meter.maxDeviceA + 1e-9
-      const loadOk = input.loadA != null && input.loadA <= meter.maxLoadA + 1e-9
+      const loadOk = meter.maxLoadA == null ? true : input.loadA != null && input.loadA <= meter.maxLoadA + 1e-9
       const cableOk = input.cableSizeMm2 != null && input.cableSizeMm2 + 1e-9 >= meter.minServiceMm2
-      const missingLoad = input.loadA == null
+      const missingLoad = meter.maxLoadA != null && input.loadA == null
       const status = missingLoad || !device ? "missing-data" : deviceOk && loadOk && cableOk ? "pass" : "fail"
       checks.push({
         id: "service",
         title: "ข้อจำกัดมิเตอร์และสายประธาน",
         status,
-        summary: `${input.utility} ${meter.meterLabel}: อุปกรณ์สูงสุด ${fmt(meter.maxDeviceA, 0)} A, โหลดสูงสุด ${fmt(meter.maxLoadA, 0)} A, สายประธานอย่างน้อย ${fmt(meter.minServiceMm2, 1)} mm²`,
+        summary: `${input.utility} ${meter.meterLabel}: อุปกรณ์สูงสุด ${fmt(meter.maxDeviceA, 0)} A, ${meter.maxLoadA == null ? "ตารางไม่กำหนดโหลดสูงสุด" : `โหลดสูงสุด ${fmt(meter.maxLoadA, 0)} A`}, สายประธานอย่างน้อย ${fmt(meter.minServiceMm2, 1)} mm²`,
         formula: "In ≤ พิกัดอุปกรณ์สูงสุด, โหลด ≤ พิกัดมิเตอร์, ขนาดสาย ≥ ขั้นต่ำของสายประธาน",
         substitution: `In = ${fmt(device?.inAmps ?? null, 0)} A, โหลด = ${fmt(input.loadA, 2)} A, สาย = ${fmt(input.cableSizeMm2, 1)} mm²`,
         reason: missingLoad

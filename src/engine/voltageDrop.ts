@@ -1,4 +1,5 @@
 import { combineStatus, fmt } from "./format.ts"
+import { EIT2564_ID, vdLookup2564 } from "./eit2564.ts"
 import { findResistance } from "./lookup.ts"
 import {
   MATERIALS,
@@ -29,9 +30,18 @@ export function evaluateVoltageDrop(
   if (input.reactanceOhmPerKm != null && input.reactanceOhmPerKm < 0) problems.push("รีแอกแตนซ์ติดลบไม่ได้")
 
   let resistance: number | null = null
+  let mvPerAm: number | null = null
   let resistanceNote = ""
   if (input.sizeMm2 != null && input.sizeMm2 > 0 && input.conductorTempC != null && Number.isFinite(input.conductorTempC)) {
-    if (input.useTabulatedResistance) {
+    if (input.useTabulatedResistance && dataset?.id === EIT2564_ID) {
+      const looked = eitTable(input, input.sizeMm2)
+      if (!looked.ok) {
+        problems.push(looked.problem)
+      } else {
+        mvPerAm = looked.mv
+        resistanceNote = `ใช้ ${fmt(looked.mv, 2)} mV/A/m จากตารางที่ ${looked.table} (หน้า ${looked.page}) คอลัมน์ ${looked.column} · ค่าสูงสุดช่วง PF 0.85 lagging ถึง 1 จึงไม่ใช้ PF และรีแอกแตนซ์ที่กรอก`
+      }
+    } else if (input.useTabulatedResistance) {
       const row = dataset ? findResistance(dataset, input.material, input.sizeMm2) : null
       if (!row) {
         problems.push(`ไม่มีค่าความต้านทานในตารางสำหรับ ${MATERIALS[input.material].name} ${input.sizeMm2} mm²`)
@@ -52,7 +62,10 @@ export function evaluateVoltageDrop(
 
   let sectionDropV: number | null = null
   let sectionDropPct: number | null = null
-  if (problems.length === 0 && resistance != null && input.currentA != null && input.lengthM != null && input.powerFactor != null && input.sendVoltageV != null) {
+  if (problems.length === 0 && mvPerAm != null && input.currentA != null && input.lengthM != null && input.sendVoltageV != null) {
+    sectionDropV = (mvPerAm * input.currentA * input.lengthM) / 1000
+    sectionDropPct = (sectionDropV / input.sendVoltageV) * 100
+  } else if (problems.length === 0 && resistance != null && input.currentA != null && input.lengthM != null && input.powerFactor != null && input.sendVoltageV != null) {
     sectionDropV = voltageDropVolts({
       phases: input.phases,
       currentA: input.currentA,
@@ -89,6 +102,28 @@ export function evaluateVoltageDrop(
       substitution: problems.join(" · "),
       reason: "ยังสรุปแรงดันตกไม่ได้เพราะข้อมูลไม่ครบหรือไม่มีตารางที่ใช้",
       basis: problems.some((item) => item.startsWith("ไม่มีค่า")) ? "dataset-table" : "user-input",
+      reference: null,
+    })
+  } else if (sectionDropV != null && sectionDropPct != null && mvPerAm != null && input.currentA != null && input.lengthM != null) {
+    const within = limit == null ? null : sectionDropPct <= limit + 1e-9
+    const status: CheckStatus = within == null ? "unchecked" : within ? "pass" : "fail"
+    checks.push({
+      id: "voltage-drop",
+      title: "แรงดันตกช่วงที่กำลังตรวจ",
+      status,
+      summary:
+        limit == null
+          ? `${fmt(sectionDropV, 2)} V (${fmt(sectionDropPct, 2)} % ของ${voltageBasis(input.phases)}) ยังไม่ได้กำหนดเกณฑ์`
+          : `${fmt(sectionDropV, 2)} V คิดเป็น ${fmt(sectionDropPct, 2)} % เทียบเกณฑ์ ${fmt(limit, 2)} %`,
+      formula: "ΔV = (mV/A/m) × I × L / 1000 (ภาคผนวก ฐ วสท. 2564)",
+      substitution: `${fmt(mvPerAm, 2)} × ${fmt(input.currentA, 2)} A × ${fmt(input.lengthM, 2)} m / 1000 = ${fmt(sectionDropV, 2)} V. ${resistanceNote}`,
+      reason:
+        within == null
+          ? "แสดงผลแรงดันตกแล้ว แต่ยังไม่มีเกณฑ์ให้ตัดสิน"
+          : within
+            ? "แรงดันตกของช่วงนี้อยู่ในเกณฑ์ที่กำหนด"
+            : "แรงดันตกของช่วงนี้เกินเกณฑ์ที่กำหนด",
+      basis: "dataset-table",
       reference: null,
     })
   } else if (sectionDropV != null && sectionDropPct != null && resistance != null && input.currentA != null && input.lengthM != null && input.powerFactor != null && input.conductorTempC != null) {
@@ -237,6 +272,10 @@ export function dropOnly(input: VoltageDropInput, dataset: Dataset | null): numb
   if (input.sizeMm2 == null || input.currentA == null || input.lengthM == null || input.powerFactor == null || input.conductorTempC == null) return null
   if (!(input.sizeMm2 > 0) || !(input.currentA > 0) || !(input.lengthM > 0)) return null
   let resistance: number | null = null
+  if (input.useTabulatedResistance && dataset?.id === EIT2564_ID) {
+    const looked = eitTable(input, input.sizeMm2)
+    return looked.ok ? (looked.mv * input.currentA * input.lengthM) / 1000 : null
+  }
   if (input.useTabulatedResistance) {
     const row = dataset ? findResistance(dataset, input.material, input.sizeMm2) : null
     if (!row) return null
@@ -277,8 +316,26 @@ export function voltageInputFromCable(
     limitPct: cable.checkVoltageDrop ? cable.vdLimitPct : null,
     upstreamDropV,
     useTabulatedResistance: cable.useTabulatedResistance,
+    insulation: cable.insulation,
+    cores: cable.cores,
+    methodId: cable.methodId,
+    trayArrangement: cable.trayArrangement ?? null,
     ampacityStatus,
     ibA: currentA,
     izA,
   }
+}
+
+function eitTable(input: VoltageDropInput, sizeMm2: number) {
+  if (input.material !== "Cu") return { ok: false as const, problem: "ตาราง ฐ ของ วสท. 2564 ใช้กับสายตัวนำทองแดงตามตารางพิกัดบทที่ 5 ไม่มีค่าอะลูมิเนียม" }
+  return vdLookup2564(
+    {
+      phases: input.phases,
+      insulation: input.insulation ?? "PVC",
+      cores: input.cores ?? "single",
+      methodId: input.methodId ?? "g2",
+      trayArrangement: input.trayArrangement ?? null,
+    },
+    sizeMm2,
+  )
 }

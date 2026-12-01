@@ -142,7 +142,7 @@ export type ServiceLimitRow = {
   utility: "MEA" | "PEA"
   meterLabel: string
   maxDeviceA: number
-  maxLoadA: number
+  maxLoadA: number | null
   minServiceMm2: number
   conditions: string
 }
@@ -288,6 +288,10 @@ export type VoltageDropInput = {
   limitPct: number | null
   upstreamDropV: number | null
   useTabulatedResistance: boolean
+  insulation?: Insulation
+  cores?: CoreKind
+  methodId?: string
+  trayArrangement?: CableSizingInput["trayArrangement"]
   ampacityStatus: CheckStatus | null
   ibA: number | null
   izA: number | null

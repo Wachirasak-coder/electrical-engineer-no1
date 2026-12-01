@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { SAMPLE_DATASET } from "../data/sample.ts"
+import { defaultGrounding } from "../domain/defaults.ts"
 import { REFERENCE_DATASET } from "./eit2556.ts"
+import { EIT2564_DATASET, EIT2564_ID, eit2564Tables, vdLookup2564 } from "./eit2564.ts"
 import { sizeBreaker } from "./breaker.ts"
 import { sizeCable } from "./cable.ts"
 import { calculateCircuit, circuitFingerprint, isFresh } from "./circuit.ts"
@@ -480,7 +482,16 @@ describe("grounding motor and power factor", () => {
 })
 
 describe("editions and reasons", () => {
-  it("uses the 2556 reference set until an attested 2564 import exists", () => {
+  it("defaults to the bundled วสท. 2564 set and keeps 2556 as a separate edition", () => {
+    expect(chooseDefaultDataset([EIT2564_DATASET, REFERENCE_DATASET]).id).toBe(EIT2564_ID)
+    expect(chooseDefaultDataset([REFERENCE_DATASET, EIT2564_DATASET]).id).toBe(EIT2564_ID)
+    expect(EIT2564_DATASET.editionCode).toBe("eit-2564")
+    expect(REFERENCE_DATASET.editionCode).toBe("eit-2556")
+    expect(EIT2564_DATASET.source).not.toMatch(/http/i)
+    expect(REFERENCE_DATASET.source).not.toMatch(/http/i)
+  })
+
+  it("falls back to 2556 only when no 2564 set is present", () => {
     expect(chooseDefaultDataset([SAMPLE_DATASET]).editionCode).toBe("sample")
     const unverified = fixture("eit-2564", false)
     expect(chooseDefaultDataset([SAMPLE_DATASET, unverified]).editionCode).toBe("sample")
@@ -495,7 +506,7 @@ describe("editions and reasons", () => {
   })
 })
 
-describe("reference website golden cases", () => {
+describe("legacy 2556 golden cases", () => {
   it("matches cable sizing for 100 A on group 2 including the voltage drop", () => {
     const result = sizeCable(referenceInput(), REFERENCE_DATASET)
     expect(result.recommendedSizeMm2).toBe(50)
@@ -701,3 +712,62 @@ function pfcInput(over: Partial<PfcInput> = {}): PfcInput {
     ...over,
   }
 }
+
+describe("วสท. 2564 golden cases from the attached PDF", () => {
+  it("reads table 5-20 group 2 and appendix ฐ.1 for 100 A on 50 mm²", () => {
+    const result = sizeCable(referenceInput(), EIT2564_DATASET)
+    expect(result.recommendedSizeMm2).toBe(50)
+    const chosen = result.evaluated.find((row) => row.sizeMm2 === 50)
+    expect(chosen?.itAmps).toBe(117)
+    expect(chosen?.vdVolts).toBeCloseTo(4.25, 9) // 0.85 mV/A/m × 100 A × 50 m
+    expect(chosen?.vdPct).toBeCloseTo(1.0625, 9)
+    expect(result.checks.find((item) => item.id === "selection")?.reference?.tableId).toBe("5-20")
+  })
+
+  it("upsizes multicore 40 A at 200 m to 25 mm² using ฐ.2 (1.5 mV/A/m)", () => {
+    const result = sizeCable(referenceInput({ cores: "multi", currentA: 40, lengthM: 200 }), EIT2564_DATASET)
+    expect(result.recommendedSizeMm2).toBe(25)
+    const previous = result.comparison.find((row) => row.role === "previous")
+    expect(previous?.sizeMm2).toBe(16)
+    expect(previous?.ampacity).toBe("pass")
+    expect(previous?.voltageDrop).toBe("fail")
+  })
+
+  it("applies 5-8, 5-23 with 5-45, and 5-43 factors", () => {
+    const grouped = sizeCable(referenceInput({ circuitsInGroup: 3, checkVoltageDrop: false }), EIT2564_DATASET)
+    expect(grouped.recommendedSizeMm2).toBe(70)
+    expect(grouped.evaluated.find((row) => row.sizeMm2 === 50)?.cg).toBeCloseTo(0.7, 9)
+    const buried = sizeCable(referenceInput({ methodId: "g6", cores: "multi", currentA: 80, ambientC: 30, checkVoltageDrop: false, buriedCircuits: 2, buriedSpacing: "touching" }), EIT2564_DATASET)
+    expect(buried.recommendedSizeMm2).toBe(25)
+    expect(buried.evaluated.find((row) => row.sizeMm2 === 25)?.izAmps).toBeCloseTo(96, 9) // 128 × 0.75
+    const hot = sizeCable(referenceInput({ cores: "multi", currentA: 40, ambientC: 45, checkVoltageDrop: false }), EIT2564_DATASET)
+    expect(hot.recommendedSizeMm2).toBe(16)
+    expect(hot.evaluated.find((row) => row.sizeMm2 === 16)?.ca).toBeCloseTo(0.91, 9)
+  })
+
+  it("marks missing data instead of inventing a PVC factor above 60 °C", () => {
+    const result = sizeCable(referenceInput({ ambientC: 65, checkVoltageDrop: false }), EIT2564_DATASET)
+    expect(result.recommendedSizeMm2).toBeNull()
+    expect(result.overall).toBe("missing-data")
+  })
+
+  it("keeps PDF values that differ from 2556 and leaves absent tables empty", () => {
+    const t = eit2564Tables()
+    expect(t.t5_31.columns.single_2c[t.sizesMm2.indexOf(185)]).toBe(279)
+    expect(t.t5_43.PVC[6]).toBe(0.91)
+    expect(t.mcbRatingsA.values).toEqual([6, 8, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125])
+    expect(EIT2564_DATASET.maxResistance).toEqual([])
+    expect(EIT2564_DATASET.contactorRatingsA).toEqual([])
+    expect(EIT2564_DATASET.serviceLimits.filter((row) => row.utility === "PEA").every((row) => row.maxLoadA == null)).toBe(true)
+    const vd = vdLookup2564({ phases: 3, insulation: "PVC", cores: "single", methodId: "g2", trayArrangement: null }, 50)
+    expect(vd.ok && vd.mv).toBe(0.85)
+  })
+
+  it("uses table 4-2 for equipment grounding and 6-3 for motor short-circuit protection", () => {
+    const ground = sizeGrounding({ ...defaultGrounding(), deviceInA: 32, phaseSizeMm2: 10, lengthM: 20, isMotorCircuit: false, insulation: "PVC", systemVoltageV: 400, phases: 3 }, EIT2564_DATASET)
+    expect(ground.equipmentMm2).toBe(4)
+    const cage = EIT2564_DATASET.motorProtection.find((row) => row.motorType === "squirrel-cage" && row.startMethod === "dol" && row.device === "breaker")
+    expect(cage?.percentOfFlc).toBe(250)
+    expect(cage?.tableId).toBe("6-3")
+  })
+})
