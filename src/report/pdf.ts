@@ -1,6 +1,6 @@
 import { PDFDocument, rgb, type PDFFont } from "pdf-lib"
 import fontkit from "@pdf-lib/fontkit"
-import { DATA_STATUS, RIGHTS_STATUS } from "../engine/eit2556.ts"
+import { EIT2564_RIGHTS as RIGHTS_STATUS, EIT2564_STATUS as DATA_STATUS } from "../engine/eit2564.ts"
 import { fmt, statusLabel } from "../engine/format.ts"
 import type { Check, Circuit, Dataset, Project } from "../engine/types.ts"
 
@@ -89,7 +89,7 @@ export function reportBlocks(project: Project, circuit: Circuit, dataset: Datase
     `ชุดข้อมูล ${dataset.name} ฉบับ ${dataset.edition}`,
     `สถานะข้อมูล ${dataset.dataStatus || DATA_STATUS}`,
     `สิทธิ์เผยแพร่ ${dataset.rightsStatus || RIGHTS_STATUS}`,
-    `แหล่ง ${dataset.source}`,
+    `ที่มาของตัวเลข ${dataset.source}`,
     fresh ? "ผลนี้คำนวณจากข้อมูลนำเข้าปัจจุบัน" : "ผลยังไม่พร้อม: รอคำนวณใหม่หรือยังไม่เคยคำนวณ",
   ]
   if (!circuit.committed || !fresh) return lines

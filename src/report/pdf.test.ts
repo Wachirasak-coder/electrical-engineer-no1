@@ -7,7 +7,7 @@ describe("thai pdf", () => {
     const font = new Uint8Array(readFileSync(new URL("../assets/fonts/Sarabun-Regular.ttf", import.meta.url)))
     const blocks = ["ΔV = √3 × I × L", "หน่วย mm² และ Ω", ...Array.from({ length: 80 }, (_, index) => `แถวรายงาน ${index} ข้อมูลตัวอย่างวงจร`)]
     blocks.splice(2, 0, "หัวตาราง สถานะ | รายการ")
-    const file = await renderReportPdf("Electrical Engineer No.1", blocks, font, "ตรงตามเว็บอ้างอิง (ยังไม่ตรวจกับต้นฉบับมาตรฐาน)")
+    const file = await renderReportPdf("Electrical Engineer No.1", blocks, font, "ตัวเลขตรวจกับเล่มมาตรฐาน วสท. 2564 (วสท. 022001-22)")
     const raw = Buffer.from(file.bytes).toString("latin1")
     expect(raw.startsWith("%PDF")).toBe(true)
     expect(raw.includes("Sarabun")).toBe(true)
