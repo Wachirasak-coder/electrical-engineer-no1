@@ -3,6 +3,7 @@ import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams }
 import { STANDARDS } from "../data/standards.ts"
 import { createCircuit, createProject, defaultBreaker, defaultCable, defaultGrounding, defaultMotor, defaultPfc, defaultVoltageDrop, uid } from "../domain/defaults.ts"
 import { DATA_STATUS, RIGHTS_STATUS } from "../engine/eit2556.ts"
+import { EIT2564_ID, eit2564LibraryRows, eit2564Tables } from "../engine/eit2564.ts"
 import { fmt, stableStringify, statusLabel } from "../engine/format.ts"
 import { sizeBreaker } from "../engine/breaker.ts"
 import { sizeCable } from "../engine/cable.ts"
@@ -18,7 +19,7 @@ import { loadFont, renderReportPdf, reportBlocks } from "../report/pdf.ts"
 import { useStore } from "../state/store.tsx"
 
 export function Shell() {
-  const { dataset } = useStore()
+  const { dataset, datasets, setDatasetId } = useStore()
   return (
     <>
       <header className="topbar">
@@ -36,7 +37,13 @@ export function Shell() {
       </header>
       <div className="banner" data-testid="data-banner">
         <strong>{dataset.dataStatus || DATA_STATUS}</strong>
-        <div>สิทธิ์เผยแพร่: {dataset.rightsStatus || RIGHTS_STATUS}. แหล่ง {dataset.source}. ยังไม่มีชุด วสท. 2564 ที่ตรวจกับต้นฉบับได้ จึงใช้ชุด 2556 ที่มีตัวเลขจากเว็บอ้างอิงเป็นค่าเริ่มต้น</div>
+        <div>ฉบับ: {dataset.name}. ที่มาของตัวเลข: {dataset.source}. สิทธิ์: {dataset.rightsStatus || RIGHTS_STATUS}.</div>
+        <label className="field edition-select">
+          <span>ฉบับมาตรฐาน</span>
+          <select aria-label="ฉบับมาตรฐาน" data-testid="edition-select" value={dataset.id} onChange={(event) => setDatasetId(event.target.value)}>
+            {datasets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
       </div>
       <main className="wrap">
         <Routes>
@@ -108,7 +115,7 @@ function CablePage() {
   return (
     <section>
       <h1>ขนาดสายไฟฟ้า</h1>
-      <p>ฐานแรงดันตอนนี้คือ {input.phases === 1 ? "L–N" : "L–L"} {input.voltageV} V. รีแอกแตนซ์เริ่มที่ 0.08 Ω/km ตามเครื่องคำนวณอ้างอิง และแก้ได้</p>
+      <p>ฐานแรงดันตอนนี้คือ {input.phases === 1 ? "L–N" : "L–L"} {input.voltageV} V. {dataset.id === EIT2564_ID ? "แรงดันตกคิดจากตาราง ฐ.1–ฐ.4 (mV/A/m) ของ วสท. 2564 ช่อง รีแอกแตนซ์จึงไม่ใช้" : "รีแอกแตนซ์เริ่มที่ 0.08 Ω/km ตามชุดเดิม และแก้ได้"}</p>
       <div className="grid-2">
         <div className="card">
           <div className="form-grid">
@@ -127,7 +134,7 @@ function CablePage() {
             <NumberField label="จำนวนวงจรในกลุ่ม" unit="วงจร" value={input.circuitsInGroup} onChange={(circuitsInGroup) => patch({ circuitsInGroup: circuitsInGroup ?? 1 })} />
             <LengthField label="ระยะทางเที่ยวเดียว" meters={input.lengthM} system={unitSystem} testId="length" onChange={(lengthM) => patch({ lengthM })} />
             <NumberField label="เกณฑ์แรงดันตก" unit="%" value={input.vdLimitPct} onChange={(vdLimitPct) => patch({ vdLimitPct })} />
-            <NumberField label="รีแอกแตนซ์" unit="Ω/km" value={input.reactanceOhmPerKm} onChange={(reactanceOhmPerKm) => patch({ reactanceOhmPerKm, reactanceIsAssumption: false })} />
+            {dataset.id === EIT2564_ID ? null : <NumberField label="รีแอกแตนซ์" unit="Ω/km" value={input.reactanceOhmPerKm} onChange={(reactanceOhmPerKm) => patch({ reactanceOhmPerKm, reactanceIsAssumption: false })} />}
           </div>
           {input.methodId === "g7" ? (
             <div className="form-grid">
@@ -237,7 +244,14 @@ function VoltagePage() {
         <LengthField label="ระยะทาง" meters={input.lengthM} system={unitSystem} onChange={(lengthM) => setInput({ ...input, lengthM })} />
         <NumberField label="แรงดันต้นทาง" unit="V" value={input.sendVoltageV} onChange={(sendVoltageV) => setInput({ ...input, sendVoltageV })} />
         <NumberField label="แรงดันตกต้นทาง" unit="V" value={input.upstreamDropV} onChange={(upstreamDropV) => setInput({ ...input, upstreamDropV })} />
-        <TempField label="อุณหภูมิตัวนำ" celsius={input.conductorTempC ?? 70} system={unitSystem} onChange={(conductorTempC) => setInput({ ...input, conductorTempC })} />
+        {dataset.id === EIT2564_ID ? (
+          <>
+            <Select label="ฉนวน" value={input.insulation ?? "PVC"} onChange={(insulation) => setInput({ ...input, insulation: insulation as "PVC" | "XLPE" })} options={[["PVC", "PVC (ฐ.1, ฐ.2)"], ["XLPE", "XLPE (ฐ.3, ฐ.4)"]]} />
+            <Select label="แกน" value={input.cores ?? "single"} onChange={(cores) => setInput({ ...input, cores: cores as "single" | "multi" })} options={[["single", "แกนเดี่ยว"], ["multi", "หลายแกน"]]} />
+            <Select label="วิธีติดตั้ง" value={input.methodId ?? "g2"} onChange={(methodId) => setInput({ ...input, methodId })} options={dataset.installationMethods.map((method) => [method.id, `${method.group} ${method.name}`])} />
+            {(input.methodId ?? "g2") === "g7" ? <Select label="การจัดวางบนราง" value={input.trayArrangement ?? "touching"} onChange={(trayArrangement) => setInput({ ...input, trayArrangement: trayArrangement as "touching" | "trefoil" | "spaced" })} options={[["touching", "ชิดกัน"], ["trefoil", "สามเหลี่ยม"], ["spaced", "เว้นระยะ"]]} /> : null}
+          </>
+        ) : <TempField label="อุณหภูมิตัวนำ" celsius={input.conductorTempC ?? 70} system={unitSystem} onChange={(conductorTempC) => setInput({ ...input, conductorTempC })} />}
       </div>
       <div className="actions">
         <button className="btn primary" type="button" onClick={() => { setResult(evaluateVoltageDrop(input, dataset)); setStamp(stableStringify(input)) }}>คำนวณ</button>
@@ -303,16 +317,19 @@ function MotorPage() {
           <NumberField label="กระแสป้ายชื่อ" unit="A" value={motor.nameplateFlcA} onChange={(nameplateFlcA) => setInput({ ...input, motors: [{ ...motor, nameplateFlcA }] })} />
           <NumberField label="ประสิทธิภาพ" unit="" value={motor.efficiency} onChange={(efficiency) => setInput({ ...input, motors: [{ ...motor, efficiency }] })} />
           <Select label="การสตาร์ต" value={motor.startMethod} onChange={(startMethod) => setInput({ ...input, motors: [{ ...motor, startMethod: startMethod as typeof motor.startMethod }] })} options={[["dol", "ตรง"], ["star-delta", "สตาร์–เดลตา"], ["soft", "ซอฟต์สตาร์ต"], ["vfd", "อินเวอร์เตอร์"]]} />
+          <Select label="ชนิดมอเตอร์ (แถวตารางป้องกันลัดวงจร)" value={motor.motorType} onChange={(motorType) => setInput({ ...input, motors: [{ ...motor, motorType, codeLetter: dataset.id === EIT2564_ID ? "any" : motorType }] })} options={motorTypeOptions(dataset)} />
+          <NumberField label="ตั้งโอเวอร์โหลด" unit="% FLC" value={input.overloadPercent} onChange={(overloadPercent) => setInput({ ...input, overloadPercent })} />
           <Select label="โหมด" value={input.mode} onChange={(mode) => setInput({ ...input, mode: mode as "single" | "feeder" })} options={[["single", "มอเตอร์เดี่ยว"], ["feeder", "สายป้อนหลายมอเตอร์"]]} />
         </div>
       ) : null}
+      {dataset.id === EIT2564_ID ? <p>โอเวอร์โหลดตามข้อ 6.3.12.1 ก) วสท. 2564 (มอเตอร์ขนาดเกิน 1 แรงม้า): ขนาดปรับตั้งไม่เกิน 125% ของพิกัดกระแสโหลดเต็มที่สำหรับมอเตอร์ที่มี service factor ไม่น้อยกว่า 1.15 หรืออุณหภูมิเพิ่มไม่เกิน 40 °C และไม่เกิน 100% สำหรับมอเตอร์อื่น ค่าเริ่มต้นจึงตั้ง 100%</p> : null}
       <button className="btn" type="button" onClick={() => setInput({ ...input, motors: [...input.motors, { ...defaultMotor().motors[0]!, id: `m-${input.motors.length + 1}`, name: `มอเตอร์ ${input.motors.length + 1}` }] })}>เพิ่มมอเตอร์</button>
       <button className="btn primary" type="button" onClick={() => setResult(sizeMotor(input, dataset))}>คำนวณ</button>
       {result ? (
         <div className="card">
           <p>{result.designCurrentSource}</p>
           <p>ขนาดสาย {result.recommendedCableMm2 ?? "—"} mm²</p>
-          {result.starDelta ? <p>สตาร์–เดลตา: คอนแทคเตอร์หลักและเดลตาอิงกระแสเฟส FLC/√3 ส่วนคอนแทคเตอร์สตาร์ใช้ FLC/3 ตามชุดกฎของเว็บอ้างอิง</p> : null}
+          {result.starDelta ? <p>สตาร์–เดลตา: คอนแทคเตอร์หลักและเดลตาอิงกระแสเฟส FLC/√3 ส่วนคอนแทคเตอร์สตาร์ใช้ FLC/3 ตามชุดกฎของแอป</p> : null}
           <CheckList checks={result.checks.slice(0, 8)} />
         </div>
       ) : <p>ยังไม่คำนวณ</p>}
@@ -338,7 +355,7 @@ function PfcPage() {
         <NumberField label="หน่วยพลังงานต่อเดือน" unit="kWh" value={input.monthlyKwh} onChange={(monthlyKwh) => setInput({ ...input, monthlyKwh })} />
         <NumberField label="อัตราที่กรอกเอง" unit="บาท/kvarh" value={input.rateBahtPerKvarh} onChange={(rateBahtPerKvarh) => setInput({ ...input, rateBahtPerKvarh })} />
       </div>
-      <p>ถ้าไม่กรอกหน่วยพลังงานหรืออัตรา แอปจะแสดงเฉพาะผลทางไฟฟ้า อัตราค่าปรับของเว็บอ้างอิงคือ 56.07 บาท/kvarh และเกณฑ์ kvar ที่ PF 0.85 แต่ยังไม่ตรวจกับการไฟฟ้า จึงไม่ถูกใส่ให้เอง</p>
+      <p>ถ้าไม่กรอกหน่วยพลังงานหรืออัตรา แอปจะแสดงเฉพาะผลทางไฟฟ้า มาตรฐาน วสท. 2564 ไม่มีอัตราค่าไฟหรือค่าปรับ kvar จึงต้องกรอกอัตราตามประกาศของการไฟฟ้าเอง</p>
       <button className="btn primary" type="button" onClick={() => setResult(sizePowerFactor(input, dataset))}>คำนวณ</button>
       {result ? <div className="card"><p>ต้องชดเชย {fmt(result.requiredKvar, 2)} kvar · ติดตั้ง {fmt(result.installedKvar, 2)} kvar · PF หลังชดเชย {fmt(result.pfAfter, 3)} · สาย {result.cableMm2 ?? "—"} mm²</p><CheckList checks={result.checks} /></div> : <p>ยังไม่คำนวณ</p>}
     </section>
@@ -484,7 +501,7 @@ function LibraryPage() {
   const { dataset } = useStore()
   const { category } = useParams()
   const [query, setQuery] = useState("")
-  const rows = useMemo(() => libraryRows(dataset).filter((row) => {
+  const rows = useMemo(() => [...libraryRows(dataset), ...(dataset.id === EIT2564_ID ? eit2564LibraryRows() : [])].filter((row) => {
     const bag = `${row.category} ${row.table} ${row.title} ${row.detail}`.toLowerCase()
     const categoryOk = !category || row.category === category
     return categoryOk && bag.includes(query.trim().toLowerCase())
@@ -644,17 +661,23 @@ function downloadJson(name: string, value: unknown) {
   URL.revokeObjectURL(url)
 }
 
+function motorTypeOptions(dataset: Dataset): [string, string][] {
+  const labels = new Map<string, string>(eit2564Tables().t6_3.rows.map((row) => [row.id, `${row.label} (ตาราง 6-3)`]))
+  const ids = [...new Set(dataset.motorProtection.map((row) => row.motorType))]
+  return ids.map((id) => [id, labels.get(id) ?? id])
+}
+
 function libraryRows(dataset: Dataset): { id: string; category: string; table: string; title: string; detail: string }[] {
   return [
     ...dataset.cableTypes.map((row) => ({ id: row.id, category: "cable-types", table: row.tableId, title: row.name, detail: row.conditions })),
-    ...dataset.ampacity.slice(0, 400).map((row) => ({ id: row.id, category: "ampacity", table: row.tableId, title: `${row.sizeMm2} mm² ${row.insulation} ${row.methodId}`, detail: `${row.itAmps} A · ${row.conditions}` })),
+    ...dataset.ampacity.map((row) => ({ id: row.id, category: "ampacity", table: row.tableId, title: `${row.sizeMm2} mm² ${row.insulation} ${row.methodId}`, detail: `${row.itAmps} A · ${row.conditions}` })),
     ...dataset.temperatureFactors.map((row) => ({ id: row.id, category: "factors", table: row.tableId, title: `${row.medium} ${row.insulation} ${row.tempC} °C`, detail: `ตัวคูณ ${row.factor}` })),
     ...dataset.groupingFactors.map((row) => ({ id: row.id, category: "factors", table: row.tableId, title: `${row.circuits} วงจร`, detail: `ตัวคูณ ${row.factor}` })),
     ...dataset.maxResistance.map((row) => ({ id: row.id, category: "resistance", table: row.tableId, title: `${row.material} ${row.sizeMm2} mm²`, detail: `${row.r20OhmPerKm} Ω/km` })),
     ...dataset.breakerRatings.slice(0, 80).map((row) => ({ id: row.id, category: "breakers", table: row.tableId, title: `${row.family} ${row.inAmps} A`, detail: row.conditions })),
-    ...dataset.serviceLimits.map((row) => ({ id: row.id, category: "service", table: row.tableId, title: `${row.utility} ${row.meterLabel}`, detail: `อุปกรณ์ ${row.maxDeviceA} A โหลด ${row.maxLoadA} A` })),
+    ...dataset.serviceLimits.map((row) => ({ id: row.id, category: "service", table: row.tableId, title: `${row.utility} ${row.meterLabel}`, detail: `อุปกรณ์สูงสุด ${row.maxDeviceA} A${row.maxLoadA == null ? "" : ` โหลดสูงสุด ${row.maxLoadA} A`}${row.minServiceMm2 ? ` สายทองแดง ≥ ${row.minServiceMm2} mm²` : ""}` })),
     ...dataset.groundingConductors.map((row) => ({ id: row.id, category: "grounding", table: row.tableId, title: `${row.role} ≤ ${row.upTo}`, detail: `${row.cuMm2} mm²` })),
-    ...dataset.motorProtection.slice(0, 40).map((row) => ({ id: row.id, category: "motor-protection", table: row.tableId, title: row.motorType, detail: `${row.percentOfFlc} %` })),
+    ...dataset.motorProtection.map((row) => ({ id: row.id, category: "motor-protection", table: row.tableId, title: row.motorType, detail: `${row.percentOfFlc} %` })),
   ]
 }
 
@@ -663,7 +686,7 @@ function libraryName(id: string): string {
     "cable-types": "ชนิดสาย",
     ampacity: "พิกัดกระแส",
     factors: "ตัวคูณ",
-    resistance: "ความต้านทาน",
+    resistance: "ความต้านทาน / แรงดันตก",
     breakers: "เบรกเกอร์",
     service: "มิเตอร์",
     grounding: "สายดิน",
