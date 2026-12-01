@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { REFERENCE_DATASET } from "../engine/eit2556.ts"
+import { EIT2564_DATASET } from "../engine/eit2564.ts"
 import { chooseDefaultDataset } from "../engine/editions.ts"
 import type { Dataset, Project, UnitSystem } from "../engine/types.ts"
 import { parseDataset } from "../data/parseDataset.ts"
@@ -7,7 +8,10 @@ import { parseDataset } from "../data/parseDataset.ts"
 const PROJECTS_KEY = "ee1-projects-v1"
 const PREFS_KEY = "ee1-prefs-v1"
 
-type Prefs = { unitSystem: UnitSystem; datasetId: string }
+type Prefs = { unitSystem: UnitSystem; datasetId: string; datasetPrefsVersion?: number }
+
+/** Bumped when the default edition changed to วสท. 2564, so an old saved 2556 choice does not stick. */
+const DATASET_PREFS_VERSION = 2
 
 type StoreValue = {
   ready: boolean
@@ -15,6 +19,7 @@ type StoreValue = {
   setUnitSystem: (value: UnitSystem) => void
   dataset: Dataset
   datasets: Dataset[]
+  setDatasetId: (id: string) => void
   importDataset: (raw: unknown) => { ok: true } | { ok: false; errors: string[] }
   projects: Project[]
   saveProject: (project: Project) => void
@@ -36,7 +41,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [unitSystem, setUnitSystem] = useState<UnitSystem>("SI")
   const [extraDatasets, setExtraDatasets] = useState<Dataset[]>([])
-  const [datasetId, setDatasetId] = useState(REFERENCE_DATASET.id)
+  const [datasetId, setDatasetId] = useState(EIT2564_DATASET.id)
   const [projects, setProjects] = useState<Project[]>([])
 
   useEffect(() => {
@@ -46,17 +51,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setProjects(saved)
     setExtraDatasets(imported)
     if (prefs?.unitSystem) setUnitSystem(prefs.unitSystem)
-    if (prefs?.datasetId) setDatasetId(prefs.datasetId)
+    if (prefs?.datasetId && prefs.datasetPrefsVersion === DATASET_PREFS_VERSION) setDatasetId(prefs.datasetId)
     setReady(true)
   }, [])
 
-  const datasets = useMemo(() => [REFERENCE_DATASET, ...extraDatasets], [extraDatasets])
+  const datasets = useMemo(() => [EIT2564_DATASET, REFERENCE_DATASET, ...extraDatasets], [extraDatasets])
   const dataset = datasets.find((item) => item.id === datasetId) ?? chooseDefaultDataset(datasets)
 
   useEffect(() => {
     if (!ready) return
     localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects))
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ unitSystem, datasetId: dataset.id }))
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ unitSystem, datasetId: dataset.id, datasetPrefsVersion: DATASET_PREFS_VERSION }))
     localStorage.setItem("ee1-datasets-v1", JSON.stringify(extraDatasets))
   }, [ready, projects, unitSystem, dataset.id, extraDatasets])
 
@@ -66,6 +71,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setUnitSystem,
     dataset,
     datasets,
+    setDatasetId,
     importDataset(raw) {
       const parsed = parseDataset(raw)
       if (!parsed.ok) return parsed
