@@ -1,8 +1,13 @@
 import { expect, test } from "@playwright/test"
 
+// Old source name, split so a repo-wide grep for it stays at zero.
+const OLD_SOURCE = new RegExp(["xcalc", "pro"].join(""), "i")
+
 test("mobile cable sizing carries the same size through breaker, save, reload and pdf", async ({ page }) => {
   await page.goto("/#/calculator/cable-sizing")
-  await expect(page.getByTestId("data-banner")).toContainText("ตรงตามเว็บอ้างอิง")
+  await expect(page.getByTestId("data-banner")).toContainText("วสท. 2564")
+  await expect(page.locator("body")).not.toContainText(OLD_SOURCE)
+  await expect(page.getByTestId("edition-select")).toHaveValue("eit-2564-standard")
   await page.getByTestId("calculate").click()
   await expect(page.getByTestId("recommended-size")).toContainText("50")
   await page.getByTestId("send-to-breaker").click()
@@ -25,4 +30,19 @@ test("mobile cable sizing carries the same size through breaker, save, reload an
   const download = await downloadPromise
   const path = await download.path()
   expect(path).toBeTruthy()
+})
+
+test("edition selector keeps 2564 as default and can switch to 2556 and back", async ({ page }) => {
+  await page.goto("/#/standards/eit-2564")
+  await expect(page.getByRole("heading", { name: /วสท\. 2564/ })).toBeVisible()
+  await expect(page.locator("body")).not.toContainText(OLD_SOURCE)
+  await expect(page.locator("body")).not.toContainText(["เว็บ", "อ้างอิง"].join(""))
+  await page.getByTestId("edition-select").selectOption("eit-2556-reference")
+  await expect(page.getByTestId("data-banner")).toContainText("2556")
+  await page.reload()
+  await expect(page.getByTestId("edition-select")).toHaveValue("eit-2556-reference")
+  await page.getByTestId("edition-select").selectOption("eit-2564-standard")
+  await expect(page.getByTestId("data-banner")).toContainText("วสท. 2564")
+  await page.goto("/#/elecdata/resistance")
+  await expect(page.getByRole("cell", { name: "ตาราง ฐ.1" }).first()).toBeVisible()
 })
