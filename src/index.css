@@ -58,6 +58,7 @@ a { color: var(--blue); }
   padding: 10px 16px;
 }
 .banner strong { color: var(--fail); }
+.banner .edition-select { margin: 8px 0 0; max-width: 360px; }
 
 .wrap { width: min(1120px, calc(100% - 24px)); margin: 16px auto 48px; }
 .grid-2 { display: grid; gap: 16px; }
